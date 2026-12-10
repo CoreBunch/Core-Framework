@@ -158,11 +158,29 @@ class Functions extends Base {
 		);
 
 		foreach ( $bricks_classes as $class ) {
-			$is_core_class = isset( $class['id'], $class['name'] )
-				&& str_ends_with( $class['id'], self::CORE_SUFFIX )
-				&& self::CORE_VARIABLE_CATEGORY === ( $class['category'] ?? '' );
+			$has_core_id = isset( $class['id'], $class['name'] )
+				&& is_string( $class['id'] )
+				&& is_string( $class['name'] )
+				&& str_ends_with( $class['id'], self::CORE_SUFFIX );
+			$category    = $class['category'] ?? '';
 
-			if ( $is_core_class ) {
+			if ( $has_core_id && self::CORE_VARIABLE_CATEGORY === $category ) {
+				$splitted_array['core'][] = $class;
+				continue;
+			}
+
+			// Before 1.4.0 Core Framework wrote its classes without a category, and those
+			// records were never rewritten. Treating them as foreign makes the loop below
+			// create each one again under the same id. Adopt one only when it is exactly
+			// the record this sync would create, so a class that merely ends in the
+			// suffix is still left alone.
+			$is_legacy_core_class = $has_core_id
+				&& ( '' === $category || null === $category )
+				&& in_array( $class['name'], $new_core_selectors_array, true )
+				&& $class['id'] === self::get_class_id( $class['name'] );
+
+			if ( $is_legacy_core_class ) {
+				$class['category']        = self::CORE_VARIABLE_CATEGORY;
 				$splitted_array['core'][] = $class;
 				continue;
 			}
@@ -170,8 +188,28 @@ class Functions extends Base {
 			$splitted_array['others'][] = $class;
 		}
 
-		$core_prev_classes   = $splitted_array['core'];
 		$others_prev_classes = $splitted_array['others'];
+		$existing_ids        = array();
+
+		foreach ( $others_prev_classes as $class ) {
+			if ( isset( $class['id'] ) && is_string( $class['id'] ) ) {
+				$existing_ids[] = $class['id'];
+			}
+		}
+
+		// Bricks keys classes by id, so two records sharing one cannot be told apart in
+		// the builder. Keep a single record per id, which also repairs sites where an
+		// earlier sync already stored such pairs.
+		$core_prev_classes = array();
+
+		foreach ( $splitted_array['core'] as $class ) {
+			if ( in_array( $class['id'], $existing_ids, true ) ) {
+				continue;
+			}
+
+			$existing_ids[]      = $class['id'];
+			$core_prev_classes[] = $class;
+		}
 
 		$locked_classes_to_remove = array_column(
 			array_filter(
@@ -189,26 +227,31 @@ class Functions extends Base {
 			fn( $class ): bool => ! in_array( $class, $locked_classes_to_remove, true )
 		);
 
+		// Ids of classes being removed in this sync are free to be used again.
+		$existing_ids = array_values(
+			array_diff( $existing_ids, $locked_classes_to_remove )
+		);
+
 		foreach ( $new_core_selectors_array as $new_core_selector_array ) {
 			if ( in_array( $new_core_selector_array, array_column( $core_prev_classes, 'name' ), true ) ) {
 				continue;
 			}
 
-			$sanitized_selector = sanitize_title( $new_core_selector_array );
+			$id = self::get_class_id( $new_core_selector_array );
 
-			if ( '' === $sanitized_selector ) {
+			if ( '' === $id ) {
 				continue;
 			}
 
-			$id = $new_core_selector_array === 'z--1' ? 'z--1_c' : $sanitized_selector . self::CORE_SUFFIX;
-
-			// Distinct selector names can sanitize to the same slug, and Bricks keys
-			// elements by class id. Emitting both would put two classes with one id in
-			// the option, making which of them applies arbitrary.
-			if ( in_array( $id, array_column( $core_prev_classes, 'id' ), true ) ) {
+			// Distinct selector names can sanitize to the same slug, and a class Core
+			// Framework does not own can already hold the id. Bricks keys elements by
+			// class id, so emitting a second record with it would make which of them
+			// applies arbitrary.
+			if ( in_array( $id, $existing_ids, true ) ) {
 				continue;
 			}
 
+			$existing_ids[]      = $id;
 			$core_prev_classes[] = array(
 				'name'     => $new_core_selector_array,
 				'id'       => $id,
@@ -234,6 +277,22 @@ class Functions extends Base {
 		$this->remove_class_references( $locked_classes_to_remove );
 
 		return array( 'status' => 'success' );
+	}
+
+	/**
+	 * Bricks class id Core Framework uses for a selector.
+	 *
+	 * @param string $selector Core Framework selector name.
+	 * @return string Empty when the selector has no usable slug.
+	 */
+	private static function get_class_id( string $selector ): string {
+		if ( 'z--1' === $selector ) {
+			return 'z--1' . self::CORE_SUFFIX;
+		}
+
+		$sanitized_selector = sanitize_title( $selector );
+
+		return '' === $sanitized_selector ? '' : $sanitized_selector . self::CORE_SUFFIX;
 	}
 
 	/**
