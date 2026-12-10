@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.1.1]
+
+### Fixed
+
+- Fixed Core Framework classes appearing twice in the Bricks class picker, where selecting one also selected the other. Classes stored without the Core Framework category were no longer recognised since 2.0.1, so each was created again under the same ID. They are now recognised, and existing duplicates are removed the next time you save in Core Framework.
+
 ## [2.1.0] - 2026-11-03
 
 ### Changed

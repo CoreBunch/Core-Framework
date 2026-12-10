@@ -450,6 +450,157 @@ final class BricksSynchronizationTest extends TestCase {
 		);
 	}
 
+	public function testLegacyCoreClassesWithoutCategoryAreAdoptedInsteadOfDuplicated(): void {
+		// Core Framework wrote its Bricks classes without a category before 1.4.0.
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ] = array(
+			array(
+				'id'       => 'padding_c',
+				'name'     => 'padding',
+				'settings' => array(),
+			),
+			array(
+				'id'       => 'margin_c',
+				'name'     => 'margin',
+				'settings' => array(),
+				'category' => '',
+			),
+		);
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_LOCKED_CLASSES_OPTION ] = array( 'padding_c', 'margin_c' );
+
+		$functions = $this->createBricksFunctions();
+		$functions->refresh_selectors( array( 'padding', 'margin', 'gap' ) );
+
+		$classes = $GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ];
+
+		$this->assertSame( array( 'padding_c', 'margin_c', 'gap_c' ), array_column( $classes, 'id' ) );
+		$this->assertSame(
+			array_fill( 0, 3, BricksFunctions::CORE_VARIABLE_CATEGORY ),
+			array_column( $classes, 'category' )
+		);
+		$this->assertSame(
+			array( 'padding_c', 'margin_c', 'gap_c' ),
+			$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_LOCKED_CLASSES_OPTION ]
+		);
+
+		$options_after_first_sync = $GLOBALS['cf_test_options'];
+
+		$functions->refresh_selectors( array( 'padding', 'margin', 'gap' ) );
+
+		$this->assertSame( $options_after_first_sync, $GLOBALS['cf_test_options'] );
+	}
+
+	public function testStoredDuplicatePairsCollapseWithoutTouchingReferences(): void {
+		// The state 2.0.1 to 2.1.0 left behind on sites with legacy classes: the
+		// uncategorized original plus a categorized copy sharing its id.
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ] = array(
+			array(
+				'id'       => 'user-class',
+				'name'     => 'user-class',
+				'settings' => array( 'color' => 'red' ),
+			),
+			array(
+				'id'       => 'padding_c',
+				'name'     => 'padding',
+				'settings' => array(),
+			),
+			array(
+				'id'       => 'padding_c',
+				'name'     => 'padding',
+				'settings' => array(),
+				'category' => BricksFunctions::CORE_VARIABLE_CATEGORY,
+			),
+		);
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_LOCKED_CLASSES_OPTION ] = array( 'padding_c' );
+		$GLOBALS['cf_test_post_meta'][10] = array(
+			'_bricks_page_content_2' => array(
+				array(
+					'id'       => 'element-one',
+					'settings' => array( '_cssGlobalClasses' => array( 'padding_c', 'user-class' ) ),
+				),
+			),
+		);
+		$post_meta_before = $GLOBALS['cf_test_post_meta'];
+
+		$this->createBricksFunctions()->refresh_selectors( array( 'padding' ) );
+
+		$this->assertSame(
+			array(
+				array(
+					'id'       => 'user-class',
+					'name'     => 'user-class',
+					'settings' => array( 'color' => 'red' ),
+				),
+				array(
+					'id'       => 'padding_c',
+					'name'     => 'padding',
+					'settings' => array(),
+					'category' => BricksFunctions::CORE_VARIABLE_CATEGORY,
+				),
+			),
+			$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ]
+		);
+		$this->assertSame(
+			array( 'padding_c' ),
+			$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_LOCKED_CLASSES_OPTION ]
+		);
+		$this->assertSame( $post_meta_before, $GLOBALS['cf_test_post_meta'] );
+	}
+
+	public function testIdHeldByAClassInAnotherCategoryIsNotDuplicated(): void {
+		$foreign_class = array(
+			'id'       => 'padding_c',
+			'name'     => 'padding',
+			'settings' => array(),
+			'category' => 'custom',
+		);
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ] = array(
+			$foreign_class,
+			array(
+				'id'       => 'padding_c',
+				'name'     => 'padding',
+				'settings' => array(),
+				'category' => BricksFunctions::CORE_VARIABLE_CATEGORY,
+			),
+		);
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_LOCKED_CLASSES_OPTION ] = array( 'padding_c' );
+
+		$functions = $this->createBricksFunctions();
+		$functions->refresh_selectors( array( 'padding' ) );
+		$functions->refresh_selectors( array( 'padding' ) );
+
+		$this->assertSame(
+			array( $foreign_class ),
+			$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ]
+		);
+	}
+
+	public function testUncategorizedClassWithoutAMatchingSelectorIsLeftAlone(): void {
+		$orphan = array(
+			'id'       => 'retired_c',
+			'name'     => 'retired',
+			'settings' => array(),
+		);
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ]        = array( $orphan );
+		$GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_LOCKED_CLASSES_OPTION ] = array( 'retired_c' );
+		$GLOBALS['cf_test_post_meta'][10] = array(
+			'_bricks_page_content_2' => array(
+				array(
+					'id'       => 'element-one',
+					'settings' => array( '_cssGlobalClasses' => array( 'retired_c' ) ),
+				),
+			),
+		);
+		$post_meta_before = $GLOBALS['cf_test_post_meta'];
+
+		$this->createBricksFunctions()->refresh_selectors( array( 'padding' ) );
+
+		$classes = $GLOBALS['cf_test_options'][ BricksFunctions::BRICKS_CLASSES_OPTION ];
+
+		$this->assertSame( $orphan, $classes[0] );
+		$this->assertSame( array( 'retired_c', 'padding_c' ), array_column( $classes, 'id' ) );
+		$this->assertSame( $post_meta_before, $GLOBALS['cf_test_post_meta'] );
+	}
+
 	public function testReferenceSweepFindsEveryBricksMetaKeyAndSkipsUnrelatedPosts(): void {
 		$meta_keys = array(
 			'_bricks_page_header_2',
