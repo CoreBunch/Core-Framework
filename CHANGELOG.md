@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.1.1]
+
+### Fixed
+
+- Fixed Core Framework fonts disappearing from the Bricks font picker when Google Fonts are disabled in Bricks. Since Bricks 2.0, fonts added by the builder script never reached the picker; they only appeared when Bricks listed the same family itself as a Google font, which made Bricks load a second copy from Google. Enabled Core Framework fonts are now listed as standard fonts, so with Google Fonts disabled in Bricks they stay selectable and load once, from Core Framework.
+
 ## [2.1.0] - 2026-11-03
 
 ### Changed

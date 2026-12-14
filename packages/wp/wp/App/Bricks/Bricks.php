@@ -85,6 +85,44 @@ class Bricks extends Base {
 		\add_action( 'init', array( $this, 'register_frontend_theme_helper' ), 10 );
 		\add_action( 'init', array( $this, 'register_bricks_elements' ), 11 );
 		\add_action( 'wp_enqueue_scripts', array( $this, 'add_corresponding_css' ), 9999, 12 );
+		\add_filter( 'bricks/builder/standard_fonts', array( $this, 'add_core_fonts_to_standard_fonts' ) );
+	}
+
+	/**
+	 * List the enabled Core Framework fonts in the Bricks font picker.
+	 *
+	 * Bricks builds the picker from its own data on the server, so fonts added
+	 * by the builder script after load never reach it on Bricks 2.x. Registering
+	 * them as standard fonts keeps them selectable when Bricks' Google Fonts are
+	 * disabled, and Bricks loads no files for standard fonts: Core Framework's
+	 * own @font-face rules stay the only source.
+	 *
+	 * @since 2.1.1
+	 * @param mixed $fonts Standard font family names from Bricks.
+	 * @return mixed
+	 */
+	public function add_core_fonts_to_standard_fonts( $fonts ) {
+		if ( ! is_array( $fonts ) ) {
+			return $fonts;
+		}
+
+		$helper = new Helper();
+
+		if ( $helper->isFontsDisabled() ) {
+			return $fonts;
+		}
+
+		foreach ( $helper->getEnabledFonts() as $font ) {
+			$family = isset( $font['family'] ) && is_string( $font['family'] ) ? trim( $font['family'] ) : '';
+
+			if ( '' === $family || in_array( $family, $fonts, true ) ) {
+				continue;
+			}
+
+			$fonts[] = $family;
+		}
+
+		return $fonts;
 	}
 
 	public function add_corresponding_css() {
