@@ -134,6 +134,34 @@ final class EnabledFontsTest extends TestCase {
 		$this->assertInlineCssContainsOnlyEnabledFont( 'core-framework-inline' );
 	}
 
+	public function testBricksStandardFontsListEnabledFontsOnce(): void {
+		$GLOBALS['cf_test_preset']['modulesData']['FONTS']['fonts'][] = array(
+			'family'     => 'Arial',
+			'enable'     => true,
+			'cssPreview' => '',
+		);
+
+		$fonts = $this->newBricks()->add_core_fonts_to_standard_fonts( array( 'Arial', 'Georgia' ) );
+
+		$this->assertSame( array( 'Arial', 'Georgia', 'Enabled Font' ), $fonts );
+	}
+
+	public function testBricksStandardFontsUnchangedWhenFontsAreDisabled(): void {
+		$GLOBALS['cf_test_options']['core_framework_main']['disable_fonts'] = true;
+
+		$fonts = $this->newBricks()->add_core_fonts_to_standard_fonts( array( 'Arial' ) );
+
+		$this->assertSame( array( 'Arial' ), $fonts );
+	}
+
+	public function testBricksStandardFontsIgnoreNonArrayInput(): void {
+		$this->assertNull( $this->newBricks()->add_core_fonts_to_standard_fonts( null ) );
+	}
+
+	private function newBricks(): Bricks {
+		return ( new ReflectionClass( Bricks::class ) )->newInstanceWithoutConstructor();
+	}
+
 	private function assertInlineCssContainsOnlyEnabledFont( string $handle ): void {
 		$css = $GLOBALS['cf_test_inline_styles'][ $handle ];
 
